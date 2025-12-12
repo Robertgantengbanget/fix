@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MTB Suspension Lab • 2025</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  body{margin:0;background:#0f0f17;color:#e2e8f0;font-family:'Inter',sans-serif}
+  .container{max-width:1600px;margin:0 auto;padding:20px}
+  header{text-align:center;padding:60px 0 40px}
+  h1{font-size:5.5rem;font-weight:800;background:linear-gradient(90deg,#ff6b35,#f9c74f);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin:0}
+  .subtitle{font-size:1.6rem;margin-top:12px;opacity:0.9}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:30px}
+  .panel{background:rgba(30,30,46,.95);border-radius:24px;padding:40px;backdrop-filter:blur(20px);box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  .input-group{margin:25px 0}
+  label{display:block;margin-bottom:10px;font-weight:600;font-size:1.1rem}
+  .input-box{background:#1e293b;padding:20px;border-radius:16px;display:flex;align-items:center}
+  input[type=number]{flex:1;background:none;border:none;color:white;font-size:2.4rem;font-weight:700;text-align:center;outline:none}
+  .unit{font-size:1.6rem;margin-left:15px;color:#f9c74f;font-weight:700}
+  .run-button{margin:50px auto;padding:18px 70px;font-size:1.9rem;font-weight:800;background:linear-gradient(135deg,#ff6b35,#f9c74f);color:white;border:none;border-radius:60px;cursor:pointer;box-shadow:0 12px 35px rgba(255,107,53,.5);transition:.3s;display:block}
+  .run-button:hover{transform:translateY(-5px);box-shadow:0 25px 50px rgba(255,107,53,.6)}
+  .results{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin:40px 0;opacity:0;transition:opacity .5s}
+  .results.ready{opacity:1}
+  .card{background:rgba(255,107,53,.1);padding:24px;border-radius:20px;text-align:center}
+  .card strong{font-size:3rem;color:#ff6b35;display:block}
+  .card span{font-size:1.1rem;opacity:0.9}
+  .charts{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;margin-top:40px;opacity:0;transition:opacity .6s}
+  .charts.ready{opacity:1}
+  .chart{background:white;border-radius:24px;padding:20px;overflow:hidden}
+  @media(max-width:1024px){
+    .grid,.charts,.results{grid-template-columns:1fr}
+    h1{font-size:4rem}
+    input[type=number]{font-size:2rem}
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>MTB Suspension Lab</h1>
+    <div class="subtitle">Professional Suspension Tuning Simulator • 2025</div>
+  </header>
+
+  <div class="grid">
+    <!-- INPUT -->
+    <div class="panel">
+      <div class="input-group"><label>Total Berat Rider + Bike</label><div class="input-box"><input type="number" id="totalMass" value="85"><div class="unit">kg</div></div></div>
+      <div class="input-group"><label>Spring Rate</label><div class="input-box"><input type="number" id="springRate" value="500"><div class="unit">lbs/in</div></div></div>
+      <div class="input-group"><label>Motion Ratio (awal)</label><div class="input-box"><input type="number" id="mrStart" value="0.62" step="0.01"></div></div>
+      <div class="input-group"><label>Motion Ratio (akhir)</label><div class="input-box"><input type="number" id="mrEnd" value="0.45" step="0.01"></div></div>
+      <div class="input-group"><label>Rebound Damping</label><div class="input-box"><input type="number" id="damping" value="3800"><div class="unit">N·s/m</div></div></div>
+      <div class="input-group"><label>Bump Height</label><div class="input-box"><input type="number" id="bumpHeight" value="12"><div class="unit">cm</div></div></div>
+      <div class="input-group"><label>Total Wheel Travel</label><div class="input-box"><input type="number" id="totalTravel" value="160"><div class="unit">mm</div></div></div>
+
+      <button class="run-button" id="runBtn">RUN SIMULATION</button>
+    </div>
+
+    <!-- OUTPUT -->
+    <div class="panel">
+      <div class="results" id="results">
+        <div class="card"><strong id="sagPercent">-</strong><span>Sag</span></div>
+        <div class="card"><strong id="wheelRateStart">-</strong><span>Wheel Rate (start)</span></div>
+        <div class="card"><strong id="wheelRateEnd">-</strong><span>Wheel Rate (end)</span></div>
+        <div class="card"><strong id="maxWheel">-</strong><span>Max Travel Used</span></div>
+        <div class="card"><strong id="peakVel">-</strong><span>Peak Shaft Speed</span></div>
+        <div class="card"><strong id="peakG">-</strong><span>Peak Accel (g)</span></div>
+      </div>
+
+      <div class="charts" id="charts">
+        <div class="chart"><canvas id="travelChart"></canvas></div>
+        <div class="chart"><canvas id="velocityChart"></canvas></div>
+        <div class="chart"><canvas id="accelChart"></canvas></div>
+        <div class="chart"><canvas id="leverageWheelChart"></canvas></div>
+        <div class="chart"><canvas id="leverageShockChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Chart creation
+  const charts = {};
+  const createChart = (id, yLabel, color) => {
+    return new Chart(document.getElementById(id).getContext('2d'), {
+      type: 'line',
+      data: { datasets: [{ data: [], borderColor: color, tension: 0.3, fill: false, pointRadius: 0 }] },
+      options: {
+        responsive: true,
+        animation: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { type: 'linear', title: { display: true, text: 'Time (s)' }, grid: { color: '#333' } },
+          y: { title: { display: true, text: yLabel }, grid: { color: '#333' } }
+        }
+      }
+    });
+  };
+
+  charts.travel   = createChart('travelChart',        'Wheel Travel (mm)',     '#ff6b35');
+  charts.velocity = createChart('velocityChart',      'Shaft Speed (m/s)',     '#43aa8b');
+  charts.accel    = createChart('accelChart',         'Acceleration (g)',      '#f9c74f');
+  charts.levWheel = createChart('leverageWheelChart', 'Leverage Ratio',        '#8b5cf6');
+  charts.levShock = createChart('leverageShockChart', 'Leverage Ratio',        '#ec4899');
+
+  const motionRatioAt = (travelMm, total, start, end) => {
+    const prog = Math.min(travelMm / total, 1);
+    return start + (end - start) * prog;
+  };
+
+  function runSim() {
+    const p = {
+      m: +document.getElementById('totalMass').value,
+      k: +document.getElementById('springRate').value * 175.126,
+      mrStart: +document.getElementById('mrStart').value,
+      mrEnd: +document.getElementById('mrEnd').value,
+      c: +document.getElementById('damping').value,
+      bump: +document.getElementById('bumpHeight').value / 100,
+      totalTravel: +document.getElementById('totalTravel').value,
+      unsprung: 6
+    };
+
+    const sag = (p.m - p.unsprung) * 9.81 / (p.k * p.mrStart**2);
+    const sagPct = Math.round(sag * 1000 / p.totalTravel * 100);
+
+    const dt = 0.001, T = 3.0, tb = 0.3;
+    let x = sag, v = 0, t = 0;
+    let maxX = 0, maxV = 0, maxG = 0;
+
+    const data = { time: [], travel: [], vel: [], accel: [], lrWheel: [], lrShock: [] };
+
+    while (t <= T) {
+      const road = t < tb ? p.bump * Math.sin(Math.PI * t / tb) :
+                   t < tb*2 ? p.bump * 0.5 * (1 + Math.cos(Math.PI * (t - tb)/tb)) : 0;
+      const roadVel = t < tb ? p.bump * Math.PI / tb * Math.cos(Math.PI * t / tb) :
+                      t < tb*2 ? -p.bump * 0.5 * Math.PI / tb * Math.sin(Math.PI * (t - tb)/tb) : 0;
+
+      const mr = motionRatioAt(x*1000, p.totalTravel, p.mrStart, p.mrEnd);
+      const kw = p.k * mr * mr;
+      const cw = p.c * mr * mr;
+      const F = kw * (road - x) + cw * (roadVel - v);
+      const a = F / (p.m - p.unsprung);
+
+      v += a * dt;
+      x += v * dt;
+      t += dt;
+
+      const travelMm = x * 1000;
+      maxX = Math.max(maxX, travelMm);
+      maxV = Math.max(maxV, Math.abs(v));
+      maxG = Math.max(maxG, Math.abs(a / 9.81));
+
+      data.time.push(t);
+      data.travel.push(travelMm);
+      data.vel.push(v);
+      data.accel.push(a / 9.81);
+      data.lrWheel.push({ x: travelMm, y: mr });
+      data.lrShock.push({ x: travelMm / mr, y: mr });
+    }
+
+    // Update cards
+    document.getElementById('sagPercent').textContent = sagPct + '%';
+    document.getElementById('wheelRateStart').textContent = Math.round(p.k * p.mrStart**2 / 1000) + ' N/mm';
+    document.getElementById('wheelRateEnd').textContent   = Math.round(p.k * p.mrEnd**2 / 1000) + ' N/mm';
+    document.getElementById('maxWheel').textContent = Math.round(maxX) + ' mm';
+    document.getElementById('peakVel').textContent  = maxV.toFixed(2) + ' m/s';
+    document.getElementById('peakG').textContent    = maxG.toFixed(2) + ' g';
+
+    // Update charts
+    charts.travel.data.datasets[0].data   = data.time.map((t,i) => ({x: t, y: data.travel[i]}));
+    charts.velocity.data.datasets[0].data = data.time.map((t,i) => ({x: t, y: data.vel[i]}));
+    charts.accel.data.datasets[0].data    = data.time.map((t,i) => ({x: t, y: data.accel[i]}));
+    charts.levWheel.data.datasets[0].data = data.lrWheel;
+    charts.levShock.data.datasets[0].data = data.lrShock;
+
+    charts.levWheel.options.scales.x.title.text = 'Wheel Travel (mm)';
+    charts.levShock.options.scales.x.title.text = 'Shock Stroke (mm)';
+
+    Object.values(charts).forEach(c => c.update());
+
+    // Show results
+    document.getElementById('results').classList.add('ready');
+    document.getElementById('charts').classList.add('ready');
+  }
+
+  document.getElementById('runBtn').addEventListener('click', runSim);
+
+  // Enter key juga langsung run
+  document.querySelectorAll('input').forEach(el => {
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') runSim(); });
+  });
+</script>
+</body>
+</html>
